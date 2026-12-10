@@ -42,6 +42,8 @@
       "camera_roll",
       "live_photos",
       "overlays_v2_config",
+      "overlays_config",
+      "overlay_button_config",
       "quick_reaction_params",
       "overlay_dynamic_captions",
       "overlay_items",
@@ -105,8 +107,13 @@
       "camera_roll_preview_enabled": "true",
       "camera_roll_video_enabled": "true",
       "camera_roll_video_upload_enabled": "true",
+      "camera_roll_video_trimming_enabled": "true",
       "internal_camera_roll_video_upload_enabled": "true",
       "longer_camera_roll_videos_enabled": "true",
+      "camera_multitasking_access_enabled": "true",
+      "camera_try_again_button_enabled": "true",
+      "liquid_glass_navigation_enabled": "true",
+      "history_undo_send_enabled": "true",
       "video_sound_enabled": "true",
       "microphone_enabled": "true",
       "camera_microphone_enabled": "true",
@@ -139,7 +146,7 @@
       "camera_style_upsell": "false",
       "camera_theme_upsell": "false",
       "camera_viewfinder_controls": "true",
-      "camera_viewfinder_shop_button_hidden": "false",
+      "camera_viewfinder_shop_button_hidden": "true",
       "camera_volume_button_enabled": "true",
       "camera_timer_enabled": "true",
       "self_timer_enabled": "true",
@@ -184,12 +191,20 @@
       "get_moment_views_as_cloud_function": "true",
       "moment_reactions_v2": "true",
       "chat_reactions_enabled": "true",
+      "chat_read_receipts": "true",
+      "chat_read_receipts_mark_as_delivered_extension": "true",
+      "chat_list_friend_request_reminders_enabled": "true",
       "conversation_reactions": "true",
       "typing_indicators_enabled": "true",
       "unsend_message_enabled": "true",
       "reply_prototype_enabled": "true",
       "reply_moment_photo_enabled": "true",
       "history_activity_reply_enabled": "true",
+      "memory_share_enabled": "true",
+      "screenshot_history_sharing_enabled": "true",
+      "friends_sheet_prioritize_pending_requests": "true",
+      "group_creation_enabled": "true",
+      "groups_user_limit": "100",
       "audience_selection_enabled": "true",
       "post_audience_selection_enabled": "true",
       "profile_moment_enabled": "true",
@@ -198,6 +213,9 @@
       "can_create_friends_posting": "true",
       "always_show_widget_in_full_color": "true",
       "save_qr_profile_menu": "true",
+      "qr_code_discovery_tooltips_enabled": "true",
+      "change_password_enabled": "true",
+      "join_community_enabled": "true",
       "messages_integration": "true",
       "conversations_enabled": "true",
       "fetch_moments_in_conversation": "true",
@@ -215,7 +233,9 @@
       "rollcall_enabled": "true",
       "rollcall_comment_replies": "true",
       "rollcall_live_activity_enabled": "true",
+      "rollcall_profile_memories_enabled": "true",
       "rollcall_memories_streaks_enabled": "true",
+      "streak_reminders": "true",
       "rollcall_comment_actions": "true",
       "rollcall_profile_button": "true",
       "rollcall_prompt_export_after_share": "true",
@@ -223,6 +243,11 @@
       "rollcall_tap_to_tag_enabled": "false",
       "moment_upload_queue_persistence_v2": "1",
       "widget_frame_event_max_images": "5",
+      "widget_frame_events_disabled": "false",
+      "widget_custom_frame": "true",
+      "widget_looping_mode": "true",
+      "widget_pick_friend": "true",
+      "widget_pick_special": "true",
       "android_widget_frame_event_enabled": "true",
       "widget_badge_enabled": "true",
       "widget_badge_v2": "true",
@@ -274,15 +299,28 @@
       "use_thumbnails_for_sharing": "true",
       "use_thumbnails_in_timeline": "true",
       "upload_use_webp_thumbnails": "true",
+      "upload_use_webp_thumbnail": "true",
+      "upload_use_heif_thumbnail": "false",
       "persist_onboarding_step": "true",
       "onboarding_contact_permission_step": "true",
       "overlay_navigator_enabled": "true",
+      "overlay_holiday_captions": "true",
       "captions_enabled": "true",
       "music_caption_enabled": "true",
       "music_caption_song_preview_enabled": "true",
+      "link_caption_enabled": "true",
       "link_caption_link_enabled": "true",
+      "review_caption_location_enabled": "true",
+      "caption_interaction_tips_enabled": "true",
       "emoji_reaction_numeric_text_transition_enabled": "true"
     });
+
+    if (
+      typeof config.entries.overlay_status_captions !== "string" ||
+      !/^\s*[\[{]/.test(config.entries.overlay_status_captions)
+    ) {
+      config.entries.overlay_status_captions = "true";
+    }
 
     const jsonConfigs = {
       "feature_gates": {
@@ -7596,6 +7634,16 @@
       "overlays_v2_config": {
         "suggestions_enabled": true
       },
+      "overlays_config": {
+        "legacy_captions_enabled": true,
+        "send_enabled": true,
+        "view_enabled": true
+      },
+      "overlay_button_config": {
+        "animation_style": 1,
+        "border_style": "sparkles",
+        "randomize_icons": false
+      },
       "overlay_dynamic_captions": [
         "standard",
         "poll",
@@ -13930,7 +13978,7 @@
         { streak_visualization: true, overlay_indicators: mergedIndicators },
       );
     }
-    for (const k of ["camera", "camera_roll", "live_photos", "overlays_v2_config"]) {
+    for (const k of ["camera", "camera_roll", "live_photos", "overlays_v2_config", "overlays_config", "overlay_button_config"]) {
       if (upstreamJson[k] && typeof upstreamJson[k] === "object" && !Array.isArray(upstreamJson[k])) {
         jsonConfigs[k] = Object.assign({}, upstreamJson[k], jsonConfigs[k]);
       }
