@@ -34,6 +34,9 @@
     const customCaptions = Array.isArray(studio.customCaptions) ? studio.customCaptions : [];
     const customFrames = Array.isArray(studio.customFrames) ? studio.customFrames : [];
 
+    const upstreamOverlayKeys = Object.keys(config.entries || {}).filter((k) =>
+      /overlay|caption/i.test(k),
+    );
     const upstreamJson = {};
     for (const k of [
       "capture_classification_config",
@@ -41,12 +44,8 @@
       "camera",
       "camera_roll",
       "live_photos",
-      "overlays_v2_config",
-      "overlays_config",
-      "overlay_button_config",
       "quick_reaction_params",
       "overlay_dynamic_captions",
-      "overlay_items",
     ]) {
       if (config.entries && typeof config.entries[k] === "string") {
         try {
@@ -8005,7 +8004,7 @@
               ]
             },
             {
-              "overlay_id": "caption:christmas_eve_2026",
+              "overlay_id": "caption:christmas_eve_vn_2026",
               "source": "remote",
               "caption": {
                 "background": {
@@ -8055,7 +8054,7 @@
               ]
             },
             {
-              "overlay_id": "caption:christmas_day_2026",
+              "overlay_id": "caption:christmas_day_vn_2026",
               "source": "remote",
               "caption": {
                 "background": {
@@ -13918,44 +13917,18 @@
       );
     }
 
-    // Giữ thuộc tính mới từ upstream cho các local/General captions (quote, breaking_news, streak...) nếu Firebase cập nhật
-    try {
-      if (Array.isArray(upstreamJson.overlay_items) && Array.isArray(jsonConfigs.overlay_items) && jsonConfigs.overlay_items[0]) {
-        const upLocalMap = new Map();
-        const upLocalOrder = [];
-        for (let sIdx = 0; sIdx < upstreamJson.overlay_items.length; sIdx++) {
-          const sec = upstreamJson.overlay_items[sIdx];
-          if (!sec || !Array.isArray(sec.items)) continue;
-          const isGenSection = sIdx === 0 || /general/i.test(String(sec.section || ""));
-          for (const it of sec.items) {
-            if (it && it.overlay_id && (it.source === "local" || isGenSection || it.overlay_id === "caption:quote" || it.overlay_id === "caption:breaking_news")) {
-              upLocalMap.set(it.overlay_id, it);
-              upLocalOrder.push(it);
-            }
-          }
+    // Không merge upstreamJson.overlay_items để tránh item schema lạ từ Firebase làm Swift Codable reject cả danh sách captions
+    // Nếu Firebase 2.75+ dùng thêm key dạng overlay_items_v2/v3 chứa mảng section, tự động đồng bộ luôn bộ captions vào đó
+    const mirroredOverlayItemKeys = [];
+    for (const k of upstreamOverlayKeys) {
+      if (k === "overlay_items" || !/overlay.*item/i.test(k)) continue;
+      try {
+        const parsed = JSON.parse(config.entries[k]);
+        if (Array.isArray(parsed) && parsed.length > 0 && parsed[0] && Array.isArray(parsed[0].items)) {
+          mirroredOverlayItemKeys.push(k);
         }
-        const genItems = jsonConfigs.overlay_items[0].items || [];
-        const seenIds = new Set();
-        jsonConfigs.overlay_items[0].items = genItems.map((it) => {
-          if (it && it.overlay_id) {
-            seenIds.add(it.overlay_id);
-            const upIt = upLocalMap.get(it.overlay_id);
-            if (upIt) {
-              return Object.assign({}, it, upIt, {
-                caption: Object.assign({}, it.caption || {}, upIt.caption || {}),
-                sort_order: it.sort_order !== undefined ? it.sort_order : upIt.sort_order,
-              });
-            }
-          }
-          return it;
-        });
-        for (const upIt of upLocalOrder) {
-          if (!seenIds.has(upIt.overlay_id)) {
-            jsonConfigs.overlay_items[0].items.push(upIt);
-          }
-        }
-      }
-    } catch { }
+      } catch { }
+    }
 
     // Bảo toàn toàn bộ field mới từ Firebase upstream (classification AI, streak, timer, viewfinder...)
     if (upstreamJson.capture_classification_config && typeof upstreamJson.capture_classification_config === "object") {
@@ -13978,7 +13951,7 @@
         { streak_visualization: true, overlay_indicators: mergedIndicators },
       );
     }
-    for (const k of ["camera", "camera_roll", "live_photos", "overlays_v2_config", "overlays_config", "overlay_button_config"]) {
+    for (const k of ["camera", "camera_roll", "live_photos"]) {
       if (upstreamJson[k] && typeof upstreamJson[k] === "object" && !Array.isArray(upstreamJson[k])) {
         jsonConfigs[k] = Object.assign({}, upstreamJson[k], jsonConfigs[k]);
       }
@@ -13997,6 +13970,9 @@
 
     for (const [key, value] of Object.entries(jsonConfigs)) {
       config.entries[key] = JSON.stringify(value);
+    }
+    for (const mirrorKey of mirroredOverlayItemKeys) {
+      config.entries[mirrorKey] = config.entries.overlay_items;
     }
 
     // KHÔNG ghi đè config.entries.streak_config để app tự hiển thị chuẩn chuỗi streak từ server
@@ -14023,7 +13999,7 @@
     respHeaders["Cache-Control"] = "no-store, max-age=0";
 
     console.log(
-      `[hnyb05-rc] applied title=${studioTitle} captions=${customCaptions.length} frames=${customFrames.length}`,
+      `[hnyb05-rc] applied title=${studioTitle} captions=${customCaptions.length} frames=${customFrames.length} upOverlayKeys=${upstreamOverlayKeys.join(",")} mirrored=${mirroredOverlayItemKeys.join(",")}`,
     );
 
     return $done({ headers: respHeaders, body: JSON.stringify(config) });
