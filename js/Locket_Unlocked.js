@@ -14005,7 +14005,15 @@
     const origHeaders = ($response && $response.headers) || {};
     for (const k of Object.keys(origHeaders)) {
       const lk = k.toLowerCase();
-      if (lk === "etag" || lk === "cache-control" || lk === "content-length") continue;
+      if (
+        lk === "etag" ||
+        lk === "cache-control" ||
+        lk === "content-length" ||
+        lk === "content-encoding" ||
+        lk === "transfer-encoding"
+      ) {
+        continue;
+      }
       respHeaders[k] = origHeaders[k];
     }
     if (!respHeaders["Content-Type"] && !respHeaders["content-type"]) {
@@ -14018,7 +14026,7 @@
       `[hnyb05-rc] applied title=${studioTitle} captions=${customCaptions.length} frames=${customFrames.length}`,
     );
 
-    return $done({ status: 200, headers: respHeaders, body: JSON.stringify(config) });
+    return $done({ headers: respHeaders, body: JSON.stringify(config) });
   }
 
   function readCachedStudio() {
@@ -14054,7 +14062,8 @@
     },
     (err, resp, data) => {
       const statusCode = Number((resp && (resp.status || resp.statusCode)) || 0);
-      if (!err && statusCode >= 200 && statusCode < 300 && data) {
+      const isHttpOk = statusCode === 0 || (statusCode >= 200 && statusCode < 300);
+      if (!err && isHttpOk && data) {
         try {
           const auth = JSON.parse(data);
           if (auth && typeof auth.allowed === "boolean") {

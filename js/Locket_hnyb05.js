@@ -115,7 +115,8 @@
     },
     (err, resp, data) => {
       const statusCode = Number((resp && (resp.status || resp.statusCode)) || 0);
-      if (!err && statusCode >= 200 && statusCode < 300 && data) {
+      const isHttpOk = statusCode === 0 || (statusCode >= 200 && statusCode < 300);
+      if (!err && isHttpOk && data) {
         try {
           const auth = JSON.parse(data);
           if (auth && typeof auth.allowed === "boolean") {
