@@ -94,41 +94,56 @@
     return $done({ body: JSON.stringify(obj) });
   }
 
+  const cachedAllowed =
+    (typeof $persistentStore !== "undefined" && $persistentStore.read("HNYB05_ALLOWED")) === "1";
+  const cachedExpiresAt = Number(
+    (typeof $persistentStore !== "undefined" && $persistentStore.read("HNYB05_EXPIRES_AT")) || "0",
+  );
+  const canUseOfflineFallback =
+    cachedAllowed && (!cachedExpiresAt || Date.now() < cachedExpiresAt);
+
+  if (typeof $persistentStore !== "undefined" && uid && !uid.startsWith("$RCAnonymousID")) {
+    $persistentStore.write(String(uid), "HNYB05_UID");
+  }
+
   $httpClient.post(
     {
       url: AUTH_URL,
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ uid }),
-      timeout: 8,
+      timeout: 10,
     },
     (err, resp, data) => {
-      if (err || !data) {
-        return $done({});
+      const statusCode = Number((resp && (resp.status || resp.statusCode)) || 0);
+      if (!err && statusCode >= 200 && statusCode < 300 && data) {
+        try {
+          const auth = JSON.parse(data);
+          if (auth && typeof auth.allowed === "boolean") {
+            if (typeof $persistentStore !== "undefined") {
+              $persistentStore.write(String(uid), "HNYB05_UID");
+              $persistentStore.write(auth.allowed ? "1" : "0", "HNYB05_ALLOWED");
+              $persistentStore.write(String(auth.status || ""), "HNYB05_STATUS");
+              $persistentStore.write(
+                String(typeof auth.expiresAt === "number" && auth.expiresAt > 0 ? auth.expiresAt : 0),
+                "HNYB05_EXPIRES_AT",
+              );
+              $persistentStore.write(String(Date.now()), "HNYB05_AUTH_TS");
+              if (!auth.allowed || !auth.username) {
+                $persistentStore.write("0", "HNYB05_PROFILE_SYNC_TS");
+              }
+              if (Array.isArray(auth.vipUids)) {
+                $persistentStore.write(JSON.stringify(auth.vipUids), "HNYB05_VIP_UIDS");
+              }
+            }
+
+            return auth.allowed === true ? applyGold(auth.expiresAt) : $done({});
+          }
+        } catch {
+          // Invalid JSON -> fall through to offline fallback
+        }
       }
 
-      try {
-        const auth = JSON.parse(data);
-        if (typeof $persistentStore !== "undefined") {
-          $persistentStore.write(String(uid), "HNYB05_UID");
-          $persistentStore.write(auth.allowed ? "1" : "0", "HNYB05_ALLOWED");
-          $persistentStore.write(String(auth.status || ""), "HNYB05_STATUS");
-          $persistentStore.write(String(Date.now()), "HNYB05_AUTH_TS");
-          if (!auth.allowed || !auth.username) {
-            $persistentStore.write("0", "HNYB05_PROFILE_SYNC_TS");
-          }
-          if (Array.isArray(auth.vipUids)) {
-            $persistentStore.write(JSON.stringify(auth.vipUids), "HNYB05_VIP_UIDS");
-          }
-        }
-
-        if (auth.allowed === true) {
-          return applyGold(auth.expiresAt);
-        }
-      } catch {
-        // Invalid auth response -> keep original response
-      }
-
-      return $done({});
+      return canUseOfflineFallback ? applyGold(cachedExpiresAt || null) : $done({});
     },
   );
 })();

@@ -5,15 +5,15 @@
  */
 (() => {
   const AUTH_URL = "https://hnyb05-locket.vercel.app/api/auth";
-  const CACHE_FALLBACK_MS = 15 * 60 * 1000;
 
   if (typeof $response === "undefined" || !$response || !$response.body) {
     return $done({});
   }
 
+  const reqUrl = String((typeof $request !== "undefined" && $request && $request.url) || "");
   const headers = (typeof $request !== "undefined" && $request && $request.headers) || {};
   const userAgent = headers["User-Agent"] || headers["user-agent"] || "";
-  if (!/locket/i.test(userAgent)) {
+  if (!/locket-4252a/i.test(reqUrl) && !/locket/i.test(userAgent)) {
     return $done({});
   }
 
@@ -13871,41 +13871,43 @@
     }
 
     // Giữ thuộc tính mới từ upstream cho các local/General captions (quote, breaking_news, streak...) nếu Firebase cập nhật
-    if (Array.isArray(upstreamJson.overlay_items) && Array.isArray(jsonConfigs.overlay_items) && jsonConfigs.overlay_items[0]) {
-      const upLocalMap = new Map();
-      const upLocalOrder = [];
-      for (let sIdx = 0; sIdx < upstreamJson.overlay_items.length; sIdx++) {
-        const sec = upstreamJson.overlay_items[sIdx];
-        if (!sec || !Array.isArray(sec.items)) continue;
-        const isGenSection = sIdx === 0 || /general/i.test(String(sec.section || ""));
-        for (const it of sec.items) {
-          if (it && it.overlay_id && (it.source === "local" || isGenSection || it.overlay_id === "caption:quote" || it.overlay_id === "caption:breaking_news")) {
-            upLocalMap.set(it.overlay_id, it);
-            upLocalOrder.push(it);
+    try {
+      if (Array.isArray(upstreamJson.overlay_items) && Array.isArray(jsonConfigs.overlay_items) && jsonConfigs.overlay_items[0]) {
+        const upLocalMap = new Map();
+        const upLocalOrder = [];
+        for (let sIdx = 0; sIdx < upstreamJson.overlay_items.length; sIdx++) {
+          const sec = upstreamJson.overlay_items[sIdx];
+          if (!sec || !Array.isArray(sec.items)) continue;
+          const isGenSection = sIdx === 0 || /general/i.test(String(sec.section || ""));
+          for (const it of sec.items) {
+            if (it && it.overlay_id && (it.source === "local" || isGenSection || it.overlay_id === "caption:quote" || it.overlay_id === "caption:breaking_news")) {
+              upLocalMap.set(it.overlay_id, it);
+              upLocalOrder.push(it);
+            }
+          }
+        }
+        const genItems = jsonConfigs.overlay_items[0].items || [];
+        const seenIds = new Set();
+        jsonConfigs.overlay_items[0].items = genItems.map((it) => {
+          if (it && it.overlay_id) {
+            seenIds.add(it.overlay_id);
+            const upIt = upLocalMap.get(it.overlay_id);
+            if (upIt) {
+              return Object.assign({}, it, upIt, {
+                caption: Object.assign({}, it.caption || {}, upIt.caption || {}),
+                sort_order: it.sort_order !== undefined ? it.sort_order : upIt.sort_order,
+              });
+            }
+          }
+          return it;
+        });
+        for (const upIt of upLocalOrder) {
+          if (!seenIds.has(upIt.overlay_id)) {
+            jsonConfigs.overlay_items[0].items.push(upIt);
           }
         }
       }
-      const genItems = jsonConfigs.overlay_items[0].items || [];
-      const seenIds = new Set();
-      jsonConfigs.overlay_items[0].items = genItems.map((it) => {
-        if (it && it.overlay_id) {
-          seenIds.add(it.overlay_id);
-          const upIt = upLocalMap.get(it.overlay_id);
-          if (upIt) {
-            return Object.assign({}, it, upIt, {
-              caption: Object.assign({}, it.caption || {}, upIt.caption || {}),
-              sort_order: it.sort_order !== undefined ? it.sort_order : upIt.sort_order,
-            });
-          }
-        }
-        return it;
-      });
-      for (const upIt of upLocalOrder) {
-        if (!seenIds.has(upIt.overlay_id)) {
-          jsonConfigs.overlay_items[0].items.push(upIt);
-        }
-      }
-    }
+    } catch { }
 
     // Bảo toàn toàn bộ field mới từ Firebase upstream (classification AI, streak, timer, viewfinder...)
     if (upstreamJson.capture_classification_config && typeof upstreamJson.capture_classification_config === "object") {
@@ -13984,14 +13986,15 @@
   const uid = (typeof $persistentStore !== "undefined" && $persistentStore.read("HNYB05_UID")) || "";
   const cachedAllowed =
     (typeof $persistentStore !== "undefined" && $persistentStore.read("HNYB05_ALLOWED")) === "1";
-  const lastAuthTs = Number(
-    (typeof $persistentStore !== "undefined" && $persistentStore.read("HNYB05_AUTH_TS")) || "0",
+  const cachedExpiresAt = Number(
+    (typeof $persistentStore !== "undefined" && $persistentStore.read("HNYB05_EXPIRES_AT")) || "0",
   );
+  const canUseOfflineFallback =
+    cachedAllowed && (!cachedExpiresAt || Date.now() < cachedExpiresAt);
 
   if (!uid) {
-    return cachedAllowed && Date.now() - lastAuthTs < CACHE_FALLBACK_MS
-      ? applyUnlockedConfig(readCachedStudio())
-      : $done({});
+    console.log(`[hnyb05-rc] missing uid, fallback=${canUseOfflineFallback}`);
+    return canUseOfflineFallback ? applyUnlockedConfig(readCachedStudio()) : $done({});
   }
 
   $httpClient.post(
@@ -13999,38 +14002,50 @@
       url: AUTH_URL,
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ uid }),
-      timeout: 6,
+      timeout: 10,
     },
     (err, resp, data) => {
-      if (!err && data) {
+      const statusCode = Number((resp && (resp.status || resp.statusCode)) || 0);
+      if (!err && statusCode >= 200 && statusCode < 300 && data) {
         try {
           const auth = JSON.parse(data);
-          const studioPayload = {
-            studioTitle: auth.studioTitle || "",
-            studioUrl: auth.studioUrl || "",
-            customCaptions: Array.isArray(auth.customCaptions) ? auth.customCaptions : [],
-            customFrames: Array.isArray(auth.customFrames) ? auth.customFrames : [],
-          };
-          if (typeof $persistentStore !== "undefined") {
-            $persistentStore.write(auth.allowed ? "1" : "0", "HNYB05_ALLOWED");
-            $persistentStore.write(String(auth.status || ""), "HNYB05_STATUS");
-            $persistentStore.write(String(Date.now()), "HNYB05_AUTH_TS");
-            if (Array.isArray(auth.vipUids)) {
-              $persistentStore.write(JSON.stringify(auth.vipUids), "HNYB05_VIP_UIDS");
+          if (auth && typeof auth.allowed === "boolean") {
+            const studioPayload = {
+              studioTitle: auth.studioTitle || "",
+              studioUrl: auth.studioUrl || "",
+              customCaptions: Array.isArray(auth.customCaptions) ? auth.customCaptions : [],
+              customFrames: Array.isArray(auth.customFrames) ? auth.customFrames : [],
+            };
+            if (typeof $persistentStore !== "undefined") {
+              $persistentStore.write(auth.allowed ? "1" : "0", "HNYB05_ALLOWED");
+              $persistentStore.write(String(auth.status || ""), "HNYB05_STATUS");
+              $persistentStore.write(
+                String(typeof auth.expiresAt === "number" && auth.expiresAt > 0 ? auth.expiresAt : 0),
+                "HNYB05_EXPIRES_AT",
+              );
+              $persistentStore.write(String(Date.now()), "HNYB05_AUTH_TS");
+              if (Array.isArray(auth.vipUids)) {
+                $persistentStore.write(JSON.stringify(auth.vipUids), "HNYB05_VIP_UIDS");
+              }
+              if (auth.allowed === true) {
+                $persistentStore.write(JSON.stringify(studioPayload), "HNYB05_STUDIO_DATA");
+              }
             }
             if (auth.allowed === true) {
-              $persistentStore.write(JSON.stringify(studioPayload), "HNYB05_STUDIO_DATA");
+              return applyUnlockedConfig(studioPayload);
             }
+            console.log(`[hnyb05-rc] denied uid=${uid} status=${auth.status || "unknown"}`);
+            return $done({});
           }
-          return auth.allowed === true ? applyUnlockedConfig(studioPayload) : $done({});
         } catch {
-          return $done({});
+          // Malformed JSON -> fall through to offline cache fallback
         }
       }
 
-      return cachedAllowed && Date.now() - lastAuthTs < CACHE_FALLBACK_MS
-        ? applyUnlockedConfig(readCachedStudio())
-        : $done({});
+      console.log(
+        `[hnyb05-rc] auth transient error (status=${statusCode} err=${String(err || "")}), fallback=${canUseOfflineFallback}`,
+      );
+      return canUseOfflineFallback ? applyUnlockedConfig(readCachedStudio()) : $done({});
     },
   );
 })();

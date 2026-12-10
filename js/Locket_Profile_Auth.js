@@ -125,14 +125,21 @@
         timeout: 5,
       },
       (err, resp, respBody) => {
-        if (!err && respBody) {
+        const statusCode = Number((resp && (resp.status || resp.statusCode)) || 0);
+        if (!err && statusCode >= 200 && statusCode < 300 && respBody) {
           try {
             const auth = JSON.parse(respBody);
-            writeStore("HNYB05_ALLOWED", auth.allowed ? "1" : "0");
-            writeStore("HNYB05_STATUS", auth.status || "");
-            writeStore("HNYB05_AUTH_TS", String(Date.now()));
-            if (auth.username) writeStore("HNYB05_USERNAME", auth.username);
-            if (auth.displayName) writeStore("HNYB05_DISPLAY_NAME", auth.displayName);
+            if (auth && typeof auth.allowed === "boolean") {
+              writeStore("HNYB05_ALLOWED", auth.allowed ? "1" : "0");
+              writeStore("HNYB05_STATUS", auth.status || "");
+              writeStore(
+                "HNYB05_EXPIRES_AT",
+                String(typeof auth.expiresAt === "number" && auth.expiresAt > 0 ? auth.expiresAt : 0),
+              );
+              writeStore("HNYB05_AUTH_TS", String(Date.now()));
+              if (auth.username) writeStore("HNYB05_USERNAME", auth.username);
+              if (auth.displayName) writeStore("HNYB05_DISPLAY_NAME", auth.displayName);
+            }
           } catch {}
         }
         return $done({});
