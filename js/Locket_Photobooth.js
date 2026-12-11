@@ -12,20 +12,6 @@
     "x-firebase-appcheck": "x-firebase-appcheck",
   };
 
-  function utf8ByteLength(str) {
-    let bytes = 0;
-    for (let i = 0; i < str.length; i++) {
-      const c = str.charCodeAt(i);
-      if (c < 0x80) bytes += 1;
-      else if (c < 0x800) bytes += 2;
-      else if (c >= 0xd800 && c <= 0xdbff && i + 1 < str.length) {
-        bytes += 4;
-        i += 1;
-      } else bytes += 3;
-    }
-    return bytes;
-  }
-
   if (typeof $request === "undefined" || !$request || typeof $httpClient === "undefined") {
     return $done({});
   }
@@ -39,7 +25,7 @@
 
   const headers = {
     "Content-Type": "application/json",
-    "X-Hnyb05-Proxy": "httpclient-v5",
+    "X-Hnyb05-Proxy": "httpclient-v6",
   };
   const srcHeaders = $request.headers || {};
   for (const key of Object.keys(srcHeaders)) {
@@ -71,7 +57,6 @@
             status: 502,
             headers: {
               "Content-Type": "application/json; charset=utf-8",
-              "Content-Length": String(utf8ByteLength(errBody)),
               "Cache-Control": "no-store",
               "Access-Control-Allow-Origin": "*",
             },
@@ -90,7 +75,6 @@
           status,
           headers: {
             "Content-Type": "application/json; charset=utf-8",
-            "Content-Length": String(utf8ByteLength(bodyStr)),
             "Cache-Control": "no-store",
             "Access-Control-Allow-Origin": "*",
           },
